@@ -27,38 +27,27 @@ defmodule Supabase.Storage.FileHandler do
   @spec create_file(Client.t(), bucket_id, object_path, upload_source, opts) ::
           Supabase.result(Response.t())
   def create_file(%Client{} = client, bucket, object_path, source, %Opts{} = opts) do
-    uri = Endpoints.file_upload(bucket, object_path)
-    metadata = Supabase.encode_json(opts.metadata)
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:post)
-    |> Request.with_headers(%{
-      "cache-control" => "max-age=#{opts.cache_control}",
-      "content-type" => opts.content_type,
-      "x-upsert" => to_string(opts.upsert),
-      "x-metadata" => Base.encode64(metadata)
-    })
-    |> Request.with_headers(opts.headers)
-    |> dispatch_upload(source, opts)
+    with {:ok, uri} <- Endpoints.file_upload(bucket, object_path) do
+      client
+      |> Storage.Request.base(uri, %{})
+      |> Request.with_method(:post)
+      |> Request.with_headers(upload_headers(opts))
+      |> Request.with_headers(opts.headers)
+      |> dispatch_upload(source, opts)
+    end
   end
 
   @spec update_file(Client.t(), bucket_id, object_path, upload_source, opts) ::
           Supabase.result(Response.t())
   def update_file(%Client{} = client, bucket, object_path, source, %Opts{} = opts) do
-    uri = Endpoints.file_update(bucket, object_path)
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:put)
-    |> Request.with_headers(%{
-      "cache-control" => "max-age=#{opts.cache_control}",
-      "content-type" => opts.content_type,
-      "x-upsert" => to_string(opts.upsert),
-      "x-metadata" => Base.encode64(JSON.encode!(opts.metadata))
-    })
-    |> Request.with_headers(opts.headers)
-    |> dispatch_upload(source, opts)
+    with {:ok, uri} <- Endpoints.file_update(bucket, object_path) do
+      client
+      |> Storage.Request.base(uri, %{})
+      |> Request.with_method(:put)
+      |> Request.with_headers(upload_headers(opts))
+      |> Request.with_headers(opts.headers)
+      |> dispatch_upload(source, opts)
+    end
   end
 
   @spec create_file_to_url(Client.t(), bucket_id, token, object_path, upload_source, opts) ::
@@ -71,21 +60,15 @@ defmodule Supabase.Storage.FileHandler do
         source,
         %Opts{} = opts
       ) do
-    uri = Endpoints.file_upload_to_url(bucket, object_path)
-    metadata = Supabase.encode_json(opts.metadata)
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:put)
-    |> Request.with_query(%{"token" => token})
-    |> Request.with_headers(%{
-      "cache-control" => "max-age=#{opts.cache_control}",
-      "content-type" => opts.content_type,
-      "x-upsert" => to_string(opts.upsert),
-      "x-metadata" => Base.encode64(metadata)
-    })
-    |> Request.with_headers(opts.headers)
-    |> dispatch_upload(source, opts)
+    with {:ok, uri} <- Endpoints.file_upload_to_url(bucket, object_path) do
+      client
+      |> Storage.Request.base(uri, %{})
+      |> Request.with_method(:put)
+      |> Request.with_query(%{"token" => token})
+      |> Request.with_headers(upload_headers(opts))
+      |> Request.with_headers(opts.headers)
+      |> dispatch_upload(source, opts)
+    end
   end
 
   # Binaries are always treated as local filesystem paths. To upload raw
@@ -141,18 +124,16 @@ defmodule Supabase.Storage.FileHandler do
 
   @spec get_info(Client.t(), bucket_id, wildcard) :: Supabase.result(Response.t())
   def get_info(%Client{} = client, bucket_id, wildcard) do
-    uri = Endpoints.file_info(bucket_id, wildcard)
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_body_decoder(BodyDecoder, schema: File)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.file_info(bucket_id, wildcard) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_body_decoder(BodyDecoder, schema: File)
+      |> Fetcher.request()
+    end
   end
 
   @spec list(Client.t(), bucket_id, prefix, search_opts) :: Supabase.result(Response.t())
   def list(%Client{} = client, bucket_id, prefix, %Search{} = opts) do
-    uri = Endpoints.file_list(bucket_id)
-
     body =
       %{
         prefix: prefix || "",
@@ -164,19 +145,19 @@ defmodule Supabase.Storage.FileHandler do
       |> Enum.reject(fn {_key, value} -> is_nil(value) end)
       |> Enum.into(%{})
 
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:post)
-    |> Request.with_body_decoder(BodyDecoder, schema: File)
-    |> Request.with_headers(%{"content-type" => "application/json"})
-    |> Request.with_body(body)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.file_list(bucket_id) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_method(:post)
+      |> Request.with_body_decoder(BodyDecoder, schema: File)
+      |> Request.with_headers(%{"content-type" => "application/json"})
+      |> Request.with_body(body)
+      |> Fetcher.request()
+    end
   end
 
   @spec list_v2(Client.t(), bucket_id, prefix, list_v2_opts) :: Supabase.result(Response.t())
   def list_v2(%Client{} = client, bucket_id, prefix, %ListV2{} = opts) do
-    uri = Endpoints.file_list_v2(bucket_id)
-
     body =
       opts
       |> Map.from_struct()
@@ -184,23 +165,25 @@ defmodule Supabase.Storage.FileHandler do
       |> Enum.reject(fn {_k, v} -> is_nil(v) end)
       |> Enum.into(%{})
 
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_headers(%{"content-type" => "application/json"})
-    |> Request.with_body(body)
-    |> Request.with_method(:post)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.file_list_v2(bucket_id) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_headers(%{"content-type" => "application/json"})
+      |> Request.with_body(body)
+      |> Request.with_method(:post)
+      |> Fetcher.request()
+    end
   end
 
   @spec remove_list(Client.t(), bucket_id, list(object_path)) :: Supabase.result(Response.t())
   def remove_list(%Client{} = client, bucket_id, paths) do
-    uri = Endpoints.file_remove(bucket_id)
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_body(%{prefixes: paths})
-    |> Request.with_method(:delete)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.file_remove(bucket_id) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_body(%{prefixes: paths})
+      |> Request.with_method(:delete)
+      |> Fetcher.request()
+    end
   end
 
   @spec create_signed_url(Client.t(), bucket_id, object_path, keyword) ::
@@ -209,23 +192,23 @@ defmodule Supabase.Storage.FileHandler do
     expires_in = Keyword.fetch!(opts, :expires_in)
     transform = Keyword.get(opts, :transform)
 
-    uri = Endpoints.file_signed_url(bucket_id, path)
+    with {:ok, uri} <- Endpoints.file_signed_url(bucket_id, path) do
+      transform = transform_body(transform)
 
-    transform = transform_body(transform)
+      body =
+        if transform do
+          %{expiresIn: expires_in, transform: transform}
+        else
+          %{expiresIn: expires_in}
+        end
 
-    body =
-      if transform do
-        %{expiresIn: expires_in, transform: transform}
-      else
-        %{expiresIn: expires_in}
-      end
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_headers(%{"content-type" => "application/json"})
-    |> Request.with_body(body)
-    |> Request.with_method(:post)
-    |> Fetcher.request()
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_headers(%{"content-type" => "application/json"})
+      |> Request.with_body(body)
+      |> Request.with_method(:post)
+      |> Fetcher.request()
+    end
   end
 
   @spec create_signed_urls(Client.t(), bucket_id, list(object_path), keyword) ::
@@ -234,8 +217,6 @@ defmodule Supabase.Storage.FileHandler do
     expires_in = Keyword.fetch!(opts, :expires_in)
     transform = opts |> Keyword.get(:transform) |> transform_body()
 
-    uri = Endpoints.file_signed_url(bucket_id)
-
     body =
       if transform do
         %{expiresIn: expires_in, transform: transform, paths: paths}
@@ -243,51 +224,56 @@ defmodule Supabase.Storage.FileHandler do
         %{expiresIn: expires_in, paths: paths}
       end
 
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_headers(%{"content-type" => "application/json"})
-    |> Request.with_body(body)
-    |> Request.with_method(:post)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.file_signed_url(bucket_id) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_headers(%{"content-type" => "application/json"})
+      |> Request.with_body(body)
+      |> Request.with_method(:post)
+      |> Fetcher.request()
+    end
   end
 
   @spec create_upload_signed_url(Client.t(), bucket_id, object_path, keyword) ::
           Supabase.result(Response.t())
   def create_upload_signed_url(%Client{} = client, bucket_id, path, opts) do
     upsert? = opts[:upsert] || false
-    uri = Endpoints.file_upload_signed_url(bucket_id, path)
 
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_headers(%{"x-upsert" => to_string(upsert?)})
-    |> Request.with_method(:post)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.file_upload_signed_url(bucket_id, path) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_headers(%{"x-upsert" => to_string(upsert?)})
+      |> Request.with_method(:post)
+      |> Fetcher.request()
+    end
   end
 
   @spec get(Client.t(), bucket_id, object_path, map | nil, keyword) ::
           Supabase.result(Response.t())
   def get(%Client{} = client, bucket_id, wildcard, transform, opts \\ []) do
-    uri = download_uri(bucket_id, wildcard, transform, Keyword.get(opts, :cache_nonce))
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:get)
-    |> Request.with_headers(%{"accept" => MIME.from_path(wildcard)})
-    |> Request.with_body_decoder(nil)
-    |> Fetcher.request(http_opts(opts))
+    with {:ok, uri} <-
+           download_uri(bucket_id, wildcard, transform, Keyword.get(opts, :cache_nonce)) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_method(:get)
+      |> Request.with_headers(%{"accept" => MIME.from_path(wildcard)})
+      |> Request.with_body_decoder(nil)
+      |> Fetcher.request(http_opts(opts))
+    end
   end
 
   @spec get_lazy(Client.t(), bucket_id, wildcard, term, keyword) ::
           Supabase.result(Response.t())
   def get_lazy(%Client{} = client, bucket_id, wildcard, transform, opts \\ []) do
-    uri = download_uri(bucket_id, wildcard, transform, Keyword.get(opts, :cache_nonce))
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:get)
-    |> Request.with_headers(%{"accept" => MIME.from_path(wildcard)})
-    |> Request.with_body_decoder(nil)
-    |> Fetcher.stream(nil, http_opts(opts))
+    with {:ok, uri} <-
+           download_uri(bucket_id, wildcard, transform, Keyword.get(opts, :cache_nonce)) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_method(:get)
+      |> Request.with_headers(%{"accept" => MIME.from_path(wildcard)})
+      |> Request.with_body_decoder(nil)
+      |> Fetcher.stream(nil, http_opts(opts))
+    end
   end
 
   @spec get_lazy(Client.t(), bucket_id, wildcard, term, on_response, keyword) ::
@@ -295,45 +281,44 @@ defmodule Supabase.Storage.FileHandler do
         when on_response: ({Fetcher.status(), Fetcher.headers(), binary} ->
                              Supabase.result(Response.t()))
   def get_lazy(%Client{} = client, bucket_id, wildcard, transform, on_response, opts) do
-    uri = download_uri(bucket_id, wildcard, transform, Keyword.get(opts, :cache_nonce))
-
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:get)
-    |> Request.with_headers(%{"accept" => MIME.from_path(wildcard)})
-    |> Request.with_body_decoder(nil)
-    |> Fetcher.stream(on_response, http_opts(opts))
+    with {:ok, uri} <-
+           download_uri(bucket_id, wildcard, transform, Keyword.get(opts, :cache_nonce)) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_method(:get)
+      |> Request.with_headers(%{"accept" => MIME.from_path(wildcard)})
+      |> Request.with_body_decoder(nil)
+      |> Fetcher.stream(on_response, http_opts(opts))
+    end
   end
 
   defp download_uri(bucket_id, wildcard, transform, cache_nonce) do
     {:ok, transform} =
       if transform, do: Transform.parse(transform), else: {:ok, nil}
 
-    render_path = if transform, do: "render/image/authenticated", else: "object"
     transform_query = if transform, do: to_string(transform), else: ""
 
-    uri =
-      [render_path, bucket_id, wildcard]
-      |> Path.join()
-      |> URI.parse()
-      |> URI.append_query(transform_query)
+    with {:ok, uri} <- download_endpoint(bucket_id, wildcard, transform) do
+      uri = append_query(uri, transform_query)
 
-    uri =
-      if cache_nonce,
-        do: URI.append_query(uri, URI.encode_query(%{"cacheNonce" => cache_nonce})),
-        else: uri
+      uri =
+        if cache_nonce,
+          do: append_query(uri, URI.encode_query(%{"cacheNonce" => cache_nonce})),
+          else: uri
 
-    to_string(uri)
+      {:ok, uri}
+    end
   end
 
+  @spec exists(Client.t(), bucket_id, object_path) :: Supabase.result(boolean)
   def exists(%Client{} = client, bucket_id, path) do
-    uri = Endpoints.file_upload(bucket_id, path)
+    case get_info(client, bucket_id, path) do
+      {:ok, _response} ->
+        {:ok, true}
 
-    client
-    |> Storage.Request.base(uri)
-    |> Request.with_method(:head)
-    |> Request.with_body_decoder(nil)
-    |> Fetcher.request()
+      {:error, %Supabase.Error{} = error} ->
+        if missing_object?(error), do: {:ok, false}, else: {:error, error}
+    end
   end
 
   @spec purge_cache(Client.t(), bucket_id, object_path, keyword) :: Supabase.result(Response.t())
@@ -341,12 +326,59 @@ defmodule Supabase.Storage.FileHandler do
     query =
       if Keyword.get(opts, :transformations, false), do: %{"transformations" => "true"}, else: %{}
 
-    client
-    |> Storage.Request.base(Endpoints.cdn_purge(bucket_id, path))
-    |> Request.with_method(:delete)
-    |> Request.with_query(query)
-    |> Fetcher.request()
+    with {:ok, uri} <- Endpoints.cdn_purge(bucket_id, path) do
+      client
+      |> Storage.Request.base(uri)
+      |> Request.with_method(:delete)
+      |> Request.with_query(query)
+      |> Fetcher.request()
+    end
   end
+
+  defp download_endpoint(bucket_id, wildcard, nil),
+    do: Endpoints.file_download(bucket_id, wildcard)
+
+  defp download_endpoint(bucket_id, wildcard, _transform),
+    do: Endpoints.file_render(bucket_id, wildcard)
+
+  defp append_query(uri, ""), do: uri
+
+  defp append_query(uri, query) do
+    uri
+    |> URI.parse()
+    |> URI.append_query(query)
+    |> to_string()
+  end
+
+  defp upload_headers(%Opts{} = opts) do
+    %{"x-upsert" => to_string(opts.upsert)}
+    |> maybe_put_header("cache-control", cache_control(opts.cache_control))
+    |> maybe_put_header("content-type", opts.content_type)
+    |> maybe_put_metadata(opts.metadata)
+  end
+
+  defp cache_control(nil), do: nil
+  defp cache_control(cache_control), do: "max-age=#{cache_control}"
+
+  defp maybe_put_header(headers, _name, nil), do: headers
+  defp maybe_put_header(headers, name, value), do: Map.put(headers, name, value)
+
+  defp maybe_put_metadata(headers, metadata) when is_map(metadata) and map_size(metadata) > 0 do
+    encoded_metadata = metadata |> Supabase.encode_json() |> Base.encode64()
+    Map.put(headers, "x-metadata", encoded_metadata)
+  end
+
+  defp maybe_put_metadata(headers, _metadata), do: headers
+
+  defp missing_object?(%Supabase.Error{metadata: metadata}) do
+    code = metadata |> Map.get(:resp_body) |> response_code()
+
+    code == "NoSuchKey" or
+      (Map.get(metadata, :resp_status) == 404 and is_nil(code))
+  end
+
+  defp response_code(%{"code" => code}) when is_binary(code), do: code
+  defp response_code(_body), do: nil
 
   defp http_opts(opts) do
     case Keyword.get(opts, :receive_timeout) do

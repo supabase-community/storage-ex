@@ -22,15 +22,15 @@
   in {
     devShells = forAllSystems (pkgs: let
       inherit (pkgs) mkShell;
-      inherit (pkgs.beam.interpreters) erlang_28;
+      inherit (pkgs.beam.interpreters) erlang_29;
     in {
       default = mkShell {
         name = "storage-ex";
         packages = with pkgs; [
           (pkgs.beam-overlay.mkToolchain {
-            elixir.version = "1.20.2";
+            elixir.version = "1.20.5";
           })
-          erlang_28
+          erlang_29
           postgresql
         ];
       };

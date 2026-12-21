@@ -1,20 +1,20 @@
 defmodule Supabase.Storage.Endpoints do
   @moduledoc false
 
+  alias Supabase.Storage.URL
+
   def bucket_path do
     "/bucket"
   end
 
   def bucket_path_with_id(id) do
-    "/bucket/#{id}"
+    URL.bucket_path("bucket", id)
   end
 
   def bucket_path_to_empty(id) do
-    bucket_path_with_id(id) <> "/empty"
-  end
-
-  def file_upload_url(path) do
-    "/object/upload/sign/#{path}"
+    with {:ok, path} <- bucket_path_with_id(id) do
+      {:ok, path <> "/empty"}
+    end
   end
 
   def file_move do
@@ -26,58 +26,58 @@ defmodule Supabase.Storage.Endpoints do
   end
 
   def file_upload(bucket, path) do
-    "/object/#{bucket}/#{encode_path(path)}"
+    URL.object_path("object", bucket, path)
   end
 
   def file_upload_to_url(bucket, path) do
-    "/object/upload/sign/#{bucket}/#{encode_path(path)}"
+    URL.object_path("object/upload/sign", bucket, path)
   end
 
   def file_update(bucket, object_path) do
-    "/object/#{bucket}/#{encode_path(object_path)}"
+    URL.object_path("object", bucket, object_path)
   end
 
   def file_info(bucket, wildcard) do
-    "/object/info/authenticated/#{bucket}/#{encode_path(wildcard)}"
+    URL.object_path("object/info/authenticated", bucket, wildcard)
   end
 
   def file_list(bucket) do
-    "/object/list/#{bucket}"
+    URL.bucket_path("object/list", bucket)
   end
 
   def file_list_v2(bucket) do
-    "/object/list-v2/#{bucket}"
+    URL.bucket_path("object/list-v2", bucket)
   end
 
   def file_remove(bucket) do
-    "/object/#{bucket}"
+    URL.bucket_path("object", bucket)
   end
 
   def file_signed_url(bucket, path) do
-    "/object/sign/#{bucket}/#{encode_path(path)}"
+    URL.object_path("object/sign", bucket, path)
   end
 
   def file_signed_url(bucket) do
-    "/object/sign/#{bucket}"
+    URL.bucket_path("object/sign", bucket)
   end
 
   def file_upload_signed_url(bucket, path) do
-    "/object/upload/sign/#{bucket}/#{encode_path(path)}"
+    URL.object_path("object/upload/sign", bucket, path)
   end
 
   def file_download(bucket, wildcard) do
-    "/object/authenticated/#{bucket}/#{encode_path(wildcard)}"
+    URL.object_path("object/authenticated", bucket, wildcard)
+  end
+
+  def file_render(bucket, wildcard) do
+    URL.object_path("render/image/authenticated", bucket, wildcard)
   end
 
   def cdn_purge(bucket) do
-    "/cdn/#{URI.encode(bucket)}"
+    URL.bucket_path("cdn", bucket, encode_all: true)
   end
 
   def cdn_purge(bucket, path) do
-    "/cdn/#{URI.encode(bucket)}/#{encode_path(path)}"
-  end
-
-  defp encode_path(path) do
-    path |> String.split("/") |> Enum.map_join("/", &URI.encode/1)
+    URL.object_path("cdn", bucket, path, encode_all: true)
   end
 end

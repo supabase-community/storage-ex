@@ -7,11 +7,11 @@ defmodule Supabase.Storage.OptionsTest do
   alias Supabase.Storage.TransformOptions
 
   describe "FileOptions.parse/1" do
-    test "applies defaults on empty input" do
+    test "leaves omitted upload headers unset" do
       assert {:ok,
               %FileOptions{
-                cache_control: "3600",
-                content_type: "text/plain;charset=UTF-8",
+                cache_control: nil,
+                content_type: nil,
                 upsert: false,
                 metadata: %{},
                 headers: %{}
@@ -35,6 +35,49 @@ defmodule Supabase.Storage.OptionsTest do
                 metadata: %{"alt" => "pic"},
                 headers: %{"x-custom" => "1"}
               }} = FileOptions.parse(attrs)
+    end
+
+    test "omits nil values" do
+      attrs = %{
+        cache_control: nil,
+        content_type: nil,
+        upsert: nil,
+        metadata: nil,
+        headers: nil,
+        receive_timeout: nil
+      }
+
+      assert {:ok,
+              %FileOptions{
+                cache_control: nil,
+                content_type: nil,
+                upsert: false,
+                metadata: %{},
+                headers: %{},
+                receive_timeout: nil
+              }} = FileOptions.parse(attrs)
+    end
+
+    test "accepts an existing FileOptions struct" do
+      opts = %FileOptions{cache_control: "60", content_type: nil, upsert: nil}
+
+      assert {:ok,
+              %FileOptions{
+                cache_control: "60",
+                content_type: nil,
+                upsert: false,
+                metadata: %{},
+                headers: %{}
+              }} = FileOptions.parse(opts)
+    end
+
+    test "keeps explicit empty strings" do
+      assert {:ok,
+              %FileOptions{
+                cache_control: "",
+                content_type: ""
+              }} =
+               FileOptions.parse(%{cache_control: "", content_type: ""})
     end
 
     test "returns an error for invalid types" do

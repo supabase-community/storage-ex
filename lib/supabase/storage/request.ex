@@ -4,13 +4,14 @@ defmodule Supabase.Storage.Request do
   alias Supabase.Client
   alias Supabase.Fetcher.Request
 
-  def base(%Client{} = client, path) when is_binary(path) do
+  def base(%Client{} = client, path, default_headers \\ %{"content-type" => "application/json"})
+      when is_binary(path) do
     client
     |> Request.new(decode_body?: true, parse_http_error?: true)
     |> Request.with_storage_url(path)
     |> Request.with_error_parser(Supabase.Storage.Error)
     |> Request.with_http_client(http_client())
-    |> Request.with_headers(%{"content-type" => "application/json"})
+    |> Request.with_headers(default_headers)
   end
 
   defp http_client do

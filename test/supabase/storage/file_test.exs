@@ -148,6 +148,78 @@ defmodule Supabase.Storage.FileTest do
                })
     end
 
+    test "omits cache-control and content-type instead of inheriting JSON", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{} = req, _opts ->
+        assert Request.get_header(req, "cache-control") == nil
+        assert Request.get_header(req, "content-type") == nil
+        assert Request.get_header(req, "x-metadata") == nil
+        respond(200, ~s({"Id": "obj-id", "Key": "main/x.png"}))
+      end)
+
+      assert {:ok, _} = SFile.upload(storage, ["content"], "x.png")
+    end
+
+    test "omits nil options instead of sending empty headers", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{} = req, _opts ->
+        assert Request.get_header(req, "cache-control") == nil
+        assert Request.get_header(req, "content-type") == nil
+        assert Request.get_header(req, "x-metadata") == nil
+        respond(200, ~s({"Id": "obj-id", "Key": "main/x.png"}))
+      end)
+
+      assert {:ok, _} =
+               SFile.upload(storage, ["content"], "x.png", %{
+                 cache_control: nil,
+                 content_type: nil,
+                 metadata: nil
+               })
+    end
+
+    test "preserves explicit non-nil option values", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{} = req, _opts ->
+        assert Request.get_header(req, "cache-control") == "max-age=60"
+        assert Request.get_header(req, "content-type") == "image/png"
+        respond(200, ~s({"Id": "obj-id", "Key": "main/x.png"}))
+      end)
+
+      assert {:ok, _} =
+               SFile.upload(storage, ["content"], "x.png", %{
+                 cache_control: "60",
+                 content_type: "image/png"
+               })
+    end
+
+    test "preserves explicit empty and custom option values", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{} = req, _opts ->
+        assert Request.get_header(req, "cache-control") == "max-age="
+        assert Request.get_header(req, "content-type") == ""
+        respond(200, ~s({"Id": "obj-id", "Key": "main/x.png"}))
+      end)
+
+      assert {:ok, _} =
+               SFile.upload(storage, ["content"], "x.png", %{
+                 cache_control: "",
+                 content_type: ""
+               })
+    end
+
+    test "sends base64 metadata only when metadata is present", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{} = req, _opts ->
+        encoded = Request.get_header(req, "x-metadata")
+        assert is_binary(encoded)
+        assert {:ok, ~s({"alt":"avatar"})} = Base.decode64(encoded)
+        respond(200, ~s({"Id": "obj-id", "Key": "main/x.png"}))
+      end)
+
+      assert {:ok, _} =
+               SFile.upload(storage, ["content"], "x.png", %{metadata: %{"alt" => "avatar"}})
+    end
+
     test "uploads a File.Stream as a streamed body", %{storage: storage} do
       path = Path.join(System.tmp_dir!(), "storage-ex-stream-upload-test.txt")
       Elixir.File.write!(path, "stream-me")
@@ -619,12 +691,78 @@ defmodule Supabase.Storage.FileTest do
     end
   end
 
+  describe "exists/2" do
+    test "returns true when object info succeeds", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{url: url}, _opts ->
+        assert url.path =~ "/object/info/authenticated/main/a.png"
+        respond(200, ~s({"id": "a"}))
+      end)
+
+      assert {:ok, true} = SFile.exists(storage, "a.png")
+    end
+
+    test "returns false only for NoSuchKey", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{}, _opts ->
+        respond(400, ~s({"code": "NoSuchKey", "message": "Object not found"}))
+      end)
+
+      assert {:ok, false} = SFile.exists(storage, "missing.png")
+    end
+
+    test "returns false for a bare 404 without a body error code", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{}, _opts -> respond(404, ~s({})) end)
+
+      assert {:ok, false} = SFile.exists(storage, "missing.png")
+    end
+
+    test "preserves a NoSuchBucket response", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{}, _opts ->
+        respond(404, ~s({"code": "NoSuchBucket", "message": "Bucket not found"}))
+      end)
+
+      assert {:error, %Supabase.Error{code: :not_found} = error} =
+               SFile.exists(storage, "missing.png")
+
+      assert error.metadata.resp_body["code"] == "NoSuchBucket"
+    end
+
+    test "preserves authentication, authorization and server errors", %{storage: storage} do
+      for {status, message} <- [
+            {401, "Invalid JWT"},
+            {403, "Forbidden"},
+            {500, "Internal server error"}
+          ] do
+        @mock
+        |> expect(:request, fn %Request{}, _opts ->
+          respond(status, ~s({"code": "Failure", "message": "#{message}"}))
+        end)
+
+        assert {:error, %Supabase.Error{}} = SFile.exists(storage, "a.png")
+      end
+    end
+
+    test "preserves transport errors", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{}, _opts -> {:error, :timeout} end)
+
+      assert {:error, %Supabase.Error{code: :unexpected} = error} =
+               SFile.exists(storage, "a.png")
+
+      assert error.metadata.raw_error == :timeout
+    end
+  end
+
   describe "exists?/2" do
     test "returns true when the file exists", %{storage: storage} do
       @mock
       |> expect(:request, fn %Request{}, _opts -> respond(200, ~s({})) end)
 
-      assert SFile.exists?(storage, "a.png")
+      # credo:disable-for-next-line Credo.Check.Refactor.Apply
+      assert apply(SFile, :exists?, [storage, "a.png"])
     end
 
     test "returns false when the file does not exist", %{storage: storage} do
@@ -633,7 +771,18 @@ defmodule Supabase.Storage.FileTest do
         respond(404, ~s({"statusCode": "404", "error": "not_found", "message": "not found"}))
       end)
 
-      refute SFile.exists?(storage, "missing.png")
+      # credo:disable-for-next-line Credo.Check.Refactor.Apply
+      refute apply(SFile, :exists?, [storage, "missing.png"])
+    end
+
+    test "collapses every other error to false", %{storage: storage} do
+      @mock
+      |> expect(:request, fn %Request{}, _opts ->
+        respond(500, ~s({"code": "InternalError", "message": "boom"}))
+      end)
+
+      # credo:disable-for-next-line Credo.Check.Refactor.Apply
+      refute apply(SFile, :exists?, [storage, "a.png"])
     end
   end
 

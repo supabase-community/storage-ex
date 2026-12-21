@@ -510,15 +510,41 @@ defmodule Supabase.Storage.File do
   @doc """
   Checks the existence of a file.
 
+  Reads the object's information and returns `{:ok, true}` when it exists and
+  `{:ok, false}` when Storage reports that the object is missing. Every other
+  failure, including transport, authentication, server and URL validation
+  errors, is returned unchanged.
+
   ## Params
 
   - `storage`: The `Supabase.Storage` instance created with `Supabase.Storage.from/2`.
-  - `path`
+  - `path`: The file path, including the file name.
   """
+  @spec exists(Storage.t(), path :: Path.t()) :: Supabase.result(boolean)
+  def exists(%Storage{} = s, path) when is_binary(path) do
+    FileHandler.exists(s.client, s.bucket_id, path)
+  end
+
+  @doc """
+  Checks the existence of a file, collapsing every failure to `false`.
+
+  > #### Deprecated {: .warning}
+  >
+  > Use `exists/2` instead. This function maps **every** error to `false`,
+  > including transport failures, authentication and authorization errors,
+  > server errors, invalid paths and other failures, so it cannot distinguish
+  > a missing object from a failed request.
+
+  ## Params
+
+  - `storage`: The `Supabase.Storage` instance created with `Supabase.Storage.from/2`.
+  - `path`: The file path, including the file name.
+  """
+  @deprecated "Use exists/2 instead"
   @spec exists?(Storage.t(), path :: Path.t()) :: boolean
   def exists?(%Storage{} = s, path) when is_binary(path) do
     case FileHandler.exists(s.client, s.bucket_id, path) do
-      {:ok, _} -> true
+      {:ok, true} -> true
       _ -> false
     end
   end
