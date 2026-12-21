@@ -35,12 +35,12 @@ defmodule Supabase.Storage.MixProject do
   defp deps do
     [
       supabase_dep(),
-      {:ecto, "~> 3.10"},
+      {:ecto, "~> 3.15"},
       {:jason, "~> 1.4"},
-      {:mox, "~> 1.2", only: :test},
-      {:ex_doc, ">= 0.0.0", only: [:dev, :test], runtime: false},
+      {:mox, "~> 1.3", only: :test},
+      {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.3", only: [:dev, :test], runtime: false}
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 
