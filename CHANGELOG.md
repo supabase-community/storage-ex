@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.1](https://github.com/supabase-community/storage-ex/compare/v0.7.0...v0.7.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* confine storage paths and preserve errors ([80ca2ce](https://github.com/supabase-community/storage-ex/commit/80ca2ce8d4ab9384b2b8b516ac3622cf827ef73a))
+* **storage:** align wire requests and metadata handling ([#41](https://github.com/supabase-community/storage-ex/issues/41)) ([cd887bd](https://github.com/supabase-community/storage-ex/commit/cd887bd766ec672127b5903a47f77b7a8d12c07f))
+
+
+### Miscellaneous Chores
+
+* **nix:** migrate dev shell to beam-overlay ([3f91eb5](https://github.com/supabase-community/storage-ex/commit/3f91eb55c57d4b9ac0d84a9a6a1c250475947a8a))
+* update contact email ([8b149c1](https://github.com/supabase-community/storage-ex/commit/8b149c1d5aa8beec6e1fbbcfa9f79809adfd368c))
+* update storage dependencies ([2d94426](https://github.com/supabase-community/storage-ex/commit/2d9442690870d6cfb0a9f907140bdc0a83be6e29))
+
 ## [0.7.0](https://github.com/supabase-community/storage-ex/compare/v0.6.1...v0.7.0) (2026-10-16)
 
 
